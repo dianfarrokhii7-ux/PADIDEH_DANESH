@@ -128,6 +128,12 @@ html:not([data-theme]) .brand-logo{filter:url(#red)}
 html:not([data-theme]) .brand-sub{color:#0e0f12}
 }
 </style>
+<style>
+@media screen and (max-width:700px){
+.layout .sidebar{display:flex;position:static;max-height:none;margin-bottom:12px;padding:14px}
+.sidebar .side-head h2{font-size:16px}.sidebar .plan-list{max-height:260px}.sidebar .plan-item{flex:none;padding:12px}.sidebar .plan-item strong{font-size:14px}.sidebar .plan-item small{font-size:11px}.storage-tip{font-size:11px}
+}
+</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="ink"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter><filter id="red" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0.64  0 0 0 0 0.137  0 0 0 0 0.173  0 0 0 1 0"/></filter></svg>
@@ -137,10 +143,10 @@ html:not([data-theme]) .brand-sub{color:#0e0f12}
 </header>
 <div class="layout">
  <aside class="sidebar surface">
-  <div class="side-head"><h2>Saved lessons</h2><span class="count" id="planCount">0</span></div>
+  <div class="side-head"><h2>Lessons</h2><span class="count" id="planCount">0</span></div>
   <input class="search" id="searchBox" placeholder="Search lessons…" aria-label="Search lessons">
   <div class="plan-list" id="planList"></div><div class="empty-list" id="emptyList">No saved lessons yet.</div>
-  <div class="storage-tip" id="storageTip">Your lessons are stored on this device. Use Backup to move them to another device.</div>
+  <div class="storage-tip" id="storageTip">Lessons marked “Shared” are visible to everyone. Others stay on this device until you publish them.</div>
  </aside>
  <main class="main">
   <div class="main-head"><div><h1>Lesson planner</h1><p>Press “Publish to site” so everyone can see your lesson.</p></div><div class="head-tools"><button class="btn btn-brand" id="newBtn">＋ New lesson</button><button class="btn btn-light" id="duplicateBtn">Duplicate</button><button class="btn btn-light" id="exportWordBtn">Word</button><button class="btn btn-light" id="printBtn">Print / PDF</button></div></div>
@@ -216,8 +222,8 @@ async function previewAsset(id){let a=(await getAssets(currentId)).find(x=>x.id=
 function closePreview(){closeDialog('previewDialog');objectUrls.forEach(u=>URL.revokeObjectURL(u));objectUrls=[];$('previewContent').innerHTML=''}
 async function fillForm(p){['subject','grade','title','time','date','instructor'].forEach(k=>$(k).value=p[k]||'');$('teacherNote').value=p.teacherNote||'';$('currentTitle').textContent=p.title||'Untitled lesson';renderSections(p.rows)}
 async function newLesson(){try{await saveCurrent();let p=blankLesson();currentId=p.id;await putLesson(p);await fillForm(p);await renderList();$('saveState').textContent='Saved';scrollToEditor();toast('New lesson created')}catch(e){toast('Could not create a new lesson')}}
-async function openLesson(id){if(id===currentId)return;await saveCurrent();let p=await getLesson(id);if(!p)return;currentId=id;await fillForm(p);fetchFiles(id);$('saveState').textContent='Saved';await renderList();closeDialog('pickerDialog');scrollToEditor()}
-async function renderList(){let q=$('searchBox').value.toLowerCase(),items=await allLessons();let filtered=items.filter(p=>[p.title,p.subject,p.grade,p.instructor,p.date].join(' ').toLowerCase().includes(q));$('planCount').textContent=items.length;$('planList').innerHTML='';$('emptyList').style.display=filtered.length?'none':'block';filtered.forEach(p=>{let b=document.createElement('button');b.type='button';b.className='plan-item'+(p.id===currentId?' active':'');let strong=document.createElement('strong');strong.textContent=p.title||'Untitled lesson';let small=document.createElement('small');small.textContent=[p.instructor||'No instructor',p.grade||'No grade',p.date||'No date'].join(' · ');b.append(strong,small);b.addEventListener('click',()=>openLesson(p.id));$('planList').appendChild(b)})}
+async function openLesson(id,scroll=true){if(id===currentId)return;await saveCurrent();let p=await getLesson(id);if(!p)return;currentId=id;await fillForm(p);fetchFiles(id);$('saveState').textContent='Saved';await renderList();closeDialog('pickerDialog');if(scroll)scrollToEditor()}
+async function renderList(){let q=$('searchBox').value.toLowerCase(),items=await allLessons();let filtered=items.filter(p=>[p.title,p.subject,p.grade,p.instructor,p.date].join(' ').toLowerCase().includes(q));$('planCount').textContent=items.length;$('planList').innerHTML='';$('emptyList').style.display=filtered.length?'none':'block';filtered.forEach(p=>{let b=document.createElement('button');b.type='button';b.className='plan-item'+(p.id===currentId?' active':'');let strong=document.createElement('strong');strong.textContent=p.title||'Untitled lesson';let small=document.createElement('small');small.textContent=[p.published?'Shared':'Only on this device',p.instructor||'No instructor',p.grade||'No grade',p.date||'No date'].join(' · ');b.append(strong,small);b.addEventListener('click',()=>openLesson(p.id));$('planList').appendChild(b)})}
 async function duplicateLesson(){await saveCurrent();let p=readForm();p.id=uid();p.title=(p.title||'Lesson')+' copy';p.updated=Date.now();await putLesson(p);let assets=await getAssets(currentId);for(let a of assets){let n={...a,id:uid(),lessonId:p.id};await addAsset(n)}currentId=p.id;await fillForm(p);await renderList();toast('Lesson duplicated')}
 async function deleteLesson(){let p=await getLesson(currentId);if(!p)return;if(!confirm(`Delete "${p.title||'Untitled lesson'}" and its attachments?`))return;clearTimeout(saveTimer);if(!await unpublish(p))return;await removeLessonAssets(currentId);if(storageMode==='idb')await idbRequest(STORE_LESSONS,'readwrite',s=>s.delete(currentId));else{memoryLessons=memoryLessons.filter(x=>x.id!==currentId);if(storageMode==='local')safeLocalWrite(lsKey,memoryLessons)}let items=await allLessons();if(items.length){currentId=items[0].id;await fillForm(items[0])}else{let n=blankLesson();currentId=n.id;await putLesson(n);await fillForm(n)}await renderList();toast('Lesson deleted')}
 function closeDialog(id){$(id).classList.remove('show')}
@@ -262,7 +268,7 @@ async function refreshShared(){if(pulling||!currentId||document.hidden||/^(INPUT
 setInterval(refreshShared,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshShared()});
 $('navLessons').addEventListener('click',()=>setTimeout(refreshShared,300));
-async function init(){try{db=await openDB();storageMode='idb';if(navigator.storage&&navigator.storage.persist)try{await navigator.storage.persist()}catch(e){} }catch(e){loadFallback()}updateStorageStatus();bindEvents();let items=await allLessons();if(items.length){currentId=items[0].id;await fillForm(items[0])}else{let p=blankLesson();currentId=p.id;await putLesson(p);await fillForm(p)}await renderList();$('saveState').textContent='Saved';await pullShared();let cur=await getLesson(currentId);if(cur&&!cur.published&&![cur.title,cur.subject,cur.grade,cur.teacherNote,...cur.rows.flatMap(r=>[r.time,r.activity,r.materials,r.scaffolding])].some(Boolean)){let shared=(await allLessons()).find(p=>p.published);if(shared)await openLesson(shared.id)}await fetchFiles(currentId);}
+async function init(){try{db=await openDB();storageMode='idb';if(navigator.storage&&navigator.storage.persist)try{await navigator.storage.persist()}catch(e){} }catch(e){loadFallback()}updateStorageStatus();bindEvents();let items=await allLessons();if(items.length){currentId=items[0].id;await fillForm(items[0])}else{let p=blankLesson();currentId=p.id;await putLesson(p);await fillForm(p)}await renderList();$('saveState').textContent='Saved';await pullShared();let cur=await getLesson(currentId);if(cur&&!cur.published&&![cur.title,cur.subject,cur.grade,cur.teacherNote,...cur.rows.flatMap(r=>[r.time,r.activity,r.materials,r.scaffolding])].some(Boolean)){let shared=(await allLessons()).find(p=>p.published);if(shared)await openLesson(shared.id,false)}await fetchFiles(currentId);}
 $('brandLogo').src=LOGO;
 function setTheme(t){if(t==='dark'||t==='xmas')document.documentElement.dataset.theme=t;else{t='light';delete document.documentElement.dataset.theme}document.querySelectorAll('[data-pick]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pick===t));try{localStorage.setItem('pd_theme',t)}catch(e){}}
 let savedTheme='light';try{savedTheme=localStorage.getItem('pd_theme')||'light'}catch(e){}setTheme(savedTheme);
